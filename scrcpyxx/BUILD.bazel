@@ -5,6 +5,13 @@ cc_library(
     srcs = ["scrcpyxx.cpp"],
     hdrs = ["scrcpyxx.hpp"],
     visibility = ["//visibility:public"],
+    deps = [
+        ":scrcpyxx_ltv",
+        "@boost.asio",
+    ],
+    local_defines = [
+        "BOOST_ASIO_NO_DEPRECATED"
+    ]
 )
 
 cc_library(
@@ -14,11 +21,4 @@ cc_library(
     implementation_deps = ["@boost.system"],
     visibility = ["//visibility:public"],
     deps = ["@boost.asio"],
-)
-
-cc_library(
-    name = "scrcpyxx_promise",
-    srcs = ["scrcpyxx_promise.cpp"],
-    hdrs = ["scrcpyxx_promise.hpp"],
-    visibility = ["//visibility:public"],
 )

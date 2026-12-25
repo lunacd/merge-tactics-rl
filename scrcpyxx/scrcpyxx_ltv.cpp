@@ -1,7 +1,9 @@
+#include "scrcpyxx_ltv.hpp"
+#include <chrono>
 #include <scrcpyxx/scrcpyxx_ltv.hpp>
 
 #include <format>
-#include <iostream>
+#include <stdexcept>
 #include <utility>
 
 #include <boost/asio/as_tuple.hpp>
@@ -17,55 +19,110 @@
 namespace asio = boost::asio;
 
 namespace ScrcpyXx {
-asio::awaitable<std::string> LtvClient::send(const std::string &message,
-                                             asio::io_context &io_context) {
-  asio::ip::tcp::socket socket{io_context};
-  co_await socket.async_connect(m_endpoint);
+asio::awaitable<void>
+LtvClient::initialize_connection(asio::io_context &io_context) {
+  if (m_socket.has_value() && m_socket->is_open()) {
+    co_return;
+  }
+  m_socket = asio::ip::tcp::socket{io_context};
+}
 
-  const std::string header = std::format("{:0>4x}", message.size());
+asio::awaitable<void> LtvClient::send_data(
+    asio::stream_file &data,
+    const std::chrono::time_point<std::chrono::file_clock> &mtime) {
+  if (!m_socket.has_value()) {
+    throw std::runtime_error("Connection is not initialized");
+  }
 
-  std::cout << "Sending header: " << header << std::endl;
-  co_await asio::async_write(socket, asio::buffer(header));
-  std::cout << "Sending message: " << message << std::endl;
-  co_await asio::async_write(socket, asio::buffer(message));
+  constexpr int max_chunk_size = 65536 - 1;
+  std::array<std::byte, max_chunk_size> buffer;
 
-  {
-    std::array<char, 4> response_header;
-
-    auto [ec, bytes_read] =
-        co_await asio::async_read(socket, asio::buffer(response_header),
-                                  asio::as_tuple(asio::use_awaitable));
-
-    if (ec || bytes_read != 4) {
-      throw boost::system::system_error(ec ? ec
-                                           : asio::error::operation_aborted);
+  while (true) {
+    // Read at most max_chunk_size from data file
+    const auto [ec, bytes_read] = co_await asio::async_read(
+        data, asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
+    if (ec && ec != asio::error::eof) {
+      throw boost::system::system_error(ec);
     }
-    if (std::string_view(response_header.data(), 4) != "OKAY") {
-      throw std::runtime_error("Unexpected response header");
+
+    co_await send_packet("DATA", std::span(buffer.data(), bytes_read));
+
+    // We read the entire file, finish
+    if (ec == asio::error::eof) {
+      break;
     }
+  }
+
+  co_return;
+}
+
+template <std::ranges::input_range T>
+  requires(sizeof(std::ranges::range_value_t<T>) == 1)
+asio::awaitable<void>
+LtvClient::send_packet(const std::optional<std::string> &header,
+                       const T &data) {
+  if (!m_socket.has_value()) {
+    throw std::runtime_error("Connection is not initialized");
+  }
+
+  // Write header
+  if (header.has_value()) {
+    co_await asio::async_write(m_socket.value(), asio::buffer(header.value()));
+  }
+
+  if (data.size() == 0) {
+    co_return;
+  }
+
+  // Write data length
+  const std::string data_length = std::format("{:0>4x}", data.size());
+  co_await asio::async_write(m_socket.value(), asio::buffer(data_length));
+
+  // Write data
+  co_await asio::async_write(m_socket.value(), asio::buffer(data));
+}
+
+boost::asio::awaitable<bool> LtvClient::read_response_status() {
+  if (!m_socket.has_value()) {
+    throw std::runtime_error("Connection is not initialized");
+  }
+
+  std::array<char, 4> response_status;
+
+  auto [ec, bytes_read] =
+      co_await asio::async_read(m_socket.value(), asio::buffer(response_status),
+                                asio::as_tuple(asio::use_awaitable));
+
+  if (ec || bytes_read != 4) {
+    throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
+  }
+  co_return std::string_view(response_status.data(), 4) == "OKAY";
+}
+
+boost::asio::awaitable<std::string> LtvClient::read_response_content() {
+  if (!m_socket.has_value()) {
+    throw std::runtime_error("Connection is not initialized");
   }
 
   size_t response_length = 0;
   {
     std::array<char, 4> response_length_buffer;
-    auto [ec, bytes_read] =
-        co_await asio::async_read(socket, asio::buffer(response_length_buffer),
-                                  asio::as_tuple(asio::use_awaitable));
+    auto [ec, bytes_read] = co_await asio::async_read(
+        m_socket.value(), asio::buffer(response_length_buffer),
+        asio::as_tuple(asio::use_awaitable));
     if (ec || bytes_read != 4) {
       throw boost::system::system_error(ec ? ec
                                            : asio::error::operation_aborted);
     }
     response_length =
         std::stoul(std::string(response_length_buffer.data(), 4), nullptr, 16);
-
-    std::cout << "Response length: " << response_length << std::endl;
   }
 
   {
     std::vector<char> response_buffer(response_length);
-    auto [ec, bytes_read] =
-        co_await asio::async_read(socket, asio::buffer(response_buffer),
-                                  asio::as_tuple(asio::use_awaitable));
+    auto [ec, bytes_read] = co_await asio::async_read(
+        m_socket.value(), asio::buffer(response_buffer),
+        asio::as_tuple(asio::use_awaitable));
     if ((ec && ec != asio::error::eof) || bytes_read != response_length) {
       throw boost::system::system_error(ec ? ec
                                            : asio::error::operation_aborted);
