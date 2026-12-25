@@ -3,5 +3,8 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 cc_binary(
     name = "merge_tactics_rl",
     srcs = ["merge_tactics_rl.cpp"],
-    deps = ["//scrcpyxx"],
+    deps = [
+        "//scrcpyxx:scrcpyxx_ltv",
+        "@boost.asio",
+    ],
 )

@@ -3,6 +3,15 @@
 load("@gazelle//:def.bzl", "gazelle", "gazelle_binary")
 load("@hedron_compile_commands//:refresh_compile_commands.bzl", "refresh_compile_commands")
 
+platform(
+    name = "win_clang",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+        "@bazel_tools//tools/cpp:clang-cl",
+    ],
+)
+
 gazelle_binary(
     name = "gazelle_cc",
     languages = [
@@ -17,10 +26,14 @@ gazelle(
     gazelle = ":gazelle_cc",
 )
 
+config_setting(
+    name = "is_msvc",
+    values = {"compiler": "msvc-cl"},
+)
+
 refresh_compile_commands(
     name = "refresh_compile_commands",
-
     targets = {
         "//...": "",
-    }
+    },
 )

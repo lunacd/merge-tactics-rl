@@ -6,3 +6,19 @@ cc_library(
     hdrs = ["scrcpyxx.hpp"],
     visibility = ["//visibility:public"],
 )
+
+cc_library(
+    name = "scrcpyxx_ltv",
+    srcs = ["scrcpyxx_ltv.cpp"],
+    hdrs = ["scrcpyxx_ltv.hpp"],
+    implementation_deps = ["@boost.system"],
+    visibility = ["//visibility:public"],
+    deps = ["@boost.asio"],
+)
+
+cc_library(
+    name = "scrcpyxx_promise",
+    srcs = ["scrcpyxx_promise.cpp"],
+    hdrs = ["scrcpyxx_promise.hpp"],
+    visibility = ["//visibility:public"],
+)

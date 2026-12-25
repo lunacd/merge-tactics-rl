@@ -8,3 +8,6 @@ git_override(
     remote = "https://github.com/helly25/bazel-compile-commands-extractor.git",
     commit = "394f677d00a99ef31e7a3f7a831087edc6a58e73",
 )
+
+bazel_dep(name = "boost.asio", version = "1.93.0")
+bazel_dep(name = "boost.system", version = "1.93.0")
