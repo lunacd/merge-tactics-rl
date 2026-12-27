@@ -28,7 +28,7 @@ public:
     requires(sizeof(std::ranges::range_value_t<T>) == 1)
   boost::asio::awaitable<void>
   send_sync_packet(const std::optional<std::string> &header,
-                   std::uint32_t length, const T &data) {
+                   std::optional<std::uint32_t> length, const T &data) {
     ensure_init();
 
     // Write header
@@ -43,8 +43,10 @@ public:
 
     // Write length
     // This field might be used as mtime in DONE packets
-    co_await boost::asio::async_write(m_socket.value(),
-                                      boost::asio::buffer(le_encode(length)));
+    if (length) {
+      co_await boost::asio::async_write(
+          m_socket.value(), boost::asio::buffer(le_encode(length.value())));
+    }
 
     // Write data
     co_await boost::asio::async_write(m_socket.value(),
