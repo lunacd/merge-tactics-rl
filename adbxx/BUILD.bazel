@@ -18,5 +18,15 @@ cc_library(
     hdrs = ["adbxx_ltv.hpp"],
     implementation_deps = ["@boost.system"],
     visibility = ["//visibility:public"],
-    deps = ["@boost.asio"],
+    deps = [
+        ":adbxx_encoding",
+        "@boost.asio",
+    ],
+)
+
+cc_library(
+    name = "adbxx_encoding",
+    srcs = ["adbxx_encoding.cpp"],
+    hdrs = ["adbxx_encoding.hpp"],
+    visibility = ["//visibility:public"],
 )

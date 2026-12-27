@@ -1,11 +1,15 @@
 #ifndef included_adbxx_ltv_hpp
 #define included_adbxx_ltv_hpp
 
+#include <adbxx/adbxx_encoding.hpp>
+
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/buffer.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/stream_file.hpp>
+#include <boost/asio/write.hpp>
 
-#include <chrono>
+#include <cstdint>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -18,20 +22,46 @@ public:
 
   boost::asio::awaitable<void> initialize_connection();
 
-  boost::asio::awaitable<void>
-  send_data(boost::asio::stream_file &data,
-            const std::chrono::time_point<std::chrono::file_clock> &mtime);
+  boost::asio::awaitable<void> send_request(const std::string &request);
 
   template <std::ranges::input_range T>
     requires(sizeof(std::ranges::range_value_t<T>) == 1)
   boost::asio::awaitable<void>
-  send_packet(const std::optional<std::string> &header, const T &data);
+  send_sync_packet(const std::optional<std::string> &header,
+                   std::uint32_t length, const T &data) {
+    ensure_init();
+
+    // Write header
+    if (header.has_value()) {
+      co_await boost::asio::async_write(m_socket.value(),
+                                        boost::asio::buffer(header.value()));
+    }
+
+    if (data.size() == 0) {
+      co_return;
+    }
+
+    // Write length
+    // This field might be used as mtime in DONE packets
+    co_await boost::asio::async_write(m_socket.value(),
+                                      boost::asio::buffer(le_encode(length)));
+
+    // Write data
+    co_await boost::asio::async_write(m_socket.value(),
+                                      boost::asio::buffer(data));
+  }
+
+  boost::asio::awaitable<void>
+  send_sync_packet(const std::optional<std::string> header,
+                   boost::asio::stream_file &stream);
 
   boost::asio::awaitable<bool> read_response_status();
 
   boost::asio::awaitable<std::string> read_response_content();
 
 private:
+  void ensure_init() const;
+
   boost::asio::ip::tcp::endpoint m_endpoint;
   std::optional<boost::asio::ip::tcp::socket> m_socket;
 };

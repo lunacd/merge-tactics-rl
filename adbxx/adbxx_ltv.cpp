@@ -1,7 +1,7 @@
+#include <adbxx/adbxx_encoding.hpp>
 #include <adbxx/adbxx_ltv.hpp>
 
-#include <chrono>
-#include <format>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -28,59 +28,45 @@ asio::awaitable<void> LtvClient::initialize_connection() {
   m_socket.emplace(std::move(socket));
 }
 
-asio::awaitable<void> LtvClient::send_data(
-    asio::stream_file &data,
-    const std::chrono::time_point<std::chrono::file_clock> &mtime) {
-  if (!m_socket.has_value()) {
-    throw std::runtime_error("Connection is not initialized");
+asio::awaitable<void> LtvClient::send_request(const std::string &request) {
+  ensure_init();
+  co_await asio::async_write(m_socket.value(),
+                             asio::buffer(hex_encode<4>(request.size())));
+  co_await asio::async_write(m_socket.value(), asio::buffer(request));
+}
+
+boost::asio::awaitable<void>
+LtvClient::send_sync_packet(const std::optional<std::string> header,
+                            asio::stream_file &stream) {
+  ensure_init();
+  const auto file_size = stream.size();
+  if (file_size > std::numeric_limits<unsigned int>::max()) {
+    throw std::runtime_error(
+        "This library does not support pushing files larger than 4GB.");
   }
 
-  constexpr int max_chunk_size = 65536 - 1;
-  std::array<std::byte, max_chunk_size> buffer;
+  co_await asio::async_write(m_socket.value(),
+                             asio::buffer(le_encode(file_size)));
+
+  constexpr unsigned int buffer_size = 65536;
+  std::array<std::byte, buffer_size> buffer;
+  auto asio_buffer = asio::buffer(buffer);
 
   while (true) {
-    // Read at most max_chunk_size from data file
-    const auto [ec, bytes_read] = co_await asio::async_read(
-        data, asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
+    const auto [ec, bytes_read] =
+        co_await stream.async_read_some(asio_buffer, asio::as_tuple);
+
     if (ec && ec != asio::error::eof) {
       throw boost::system::system_error(ec);
     }
 
-    co_await send_packet("DATA", std::span(buffer.data(), bytes_read));
+    co_await asio::async_write(m_socket.value(), asio_buffer);
 
     // We read the entire file, finish
     if (ec == asio::error::eof) {
       break;
     }
   }
-
-  co_return;
-}
-
-template <std::ranges::input_range T>
-  requires(sizeof(std::ranges::range_value_t<T>) == 1)
-asio::awaitable<void>
-LtvClient::send_packet(const std::optional<std::string> &header,
-                       const T &data) {
-  if (!m_socket.has_value()) {
-    throw std::runtime_error("Connection is not initialized");
-  }
-
-  // Write header
-  if (header.has_value()) {
-    co_await asio::async_write(m_socket.value(), asio::buffer(header.value()));
-  }
-
-  if (data.size() == 0) {
-    co_return;
-  }
-
-  // Write data length
-  const std::string data_length = std::format("{:0>4x}", data.size());
-  co_await asio::async_write(m_socket.value(), asio::buffer(data_length));
-
-  // Write data
-  co_await asio::async_write(m_socket.value(), asio::buffer(data));
 }
 
 boost::asio::awaitable<bool> LtvClient::read_response_status() {
@@ -129,6 +115,12 @@ boost::asio::awaitable<std::string> LtvClient::read_response_content() {
                                            : asio::error::operation_aborted);
     }
     co_return std::string(response_buffer.data(), bytes_read);
+  }
+}
+
+void LtvClient::ensure_init() const {
+  if (!m_socket.has_value()) {
+    throw std::runtime_error("Connection is not initialized");
   }
 }
 } // namespace AdbXx
