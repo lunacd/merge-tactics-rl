@@ -1,0 +1,22 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "adbxx",
+    srcs = ["adbxx.cpp"],
+    hdrs = ["adbxx.hpp"],
+    local_defines = ["BOOST_ASIO_NO_DEPRECATED"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":adbxx_ltv",
+        "@boost.asio",
+    ],
+)
+
+cc_library(
+    name = "adbxx_ltv",
+    srcs = ["adbxx_ltv.cpp"],
+    hdrs = ["adbxx_ltv.hpp"],
+    implementation_deps = ["@boost.system"],
+    visibility = ["//visibility:public"],
+    deps = ["@boost.asio"],
+)

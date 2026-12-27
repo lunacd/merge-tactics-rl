@@ -1,7 +1,6 @@
-#include "scrcpyxx_ltv.hpp"
-#include <chrono>
-#include <scrcpyxx/scrcpyxx_ltv.hpp>
+#include <adbxx/adbxx_ltv.hpp>
 
+#include <chrono>
 #include <format>
 #include <stdexcept>
 #include <utility>
@@ -18,13 +17,15 @@
 
 namespace asio = boost::asio;
 
-namespace ScrcpyXx {
-asio::awaitable<void>
-LtvClient::initialize_connection(asio::io_context &io_context) {
+namespace AdbXx {
+asio::awaitable<void> LtvClient::initialize_connection() {
   if (m_socket.has_value() && m_socket->is_open()) {
     co_return;
   }
-  m_socket = asio::ip::tcp::socket{io_context};
+  auto executor = co_await asio::this_coro::executor;
+  asio::ip::tcp::socket socket{executor};
+  co_await socket.async_connect(m_endpoint);
+  m_socket.emplace(std::move(socket));
 }
 
 asio::awaitable<void> LtvClient::send_data(
@@ -130,4 +131,4 @@ boost::asio::awaitable<std::string> LtvClient::read_response_content() {
     co_return std::string(response_buffer.data(), bytes_read);
   }
 }
-} // namespace ScrcpyXx
+} // namespace AdbXx
