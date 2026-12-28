@@ -17,9 +17,10 @@ namespace asio = boost::asio;
 asio::awaitable<std::vector<AdbXx::Device>> AdbXx::list_devices() {
   co_await m_ltv_client.initialize_connection();
   co_await m_ltv_client.send_request("host:devices");
-  const auto success = co_await m_ltv_client.read_response_status();
-  if (!success) {
-    throw std::runtime_error("Failed to query connected devices");
+  const auto result = co_await m_ltv_client.read_response_status();
+  if (!result) {
+    throw std::runtime_error("Failed to query connected devices: " +
+                             result.error());
   }
   const auto res = co_await m_ltv_client.read_response_content();
   co_return parse_host_device_response(res);
@@ -46,9 +47,9 @@ asio::awaitable<void> AdbXx::push(const std::filesystem::path &source_path,
 
   // Initiate sync
   co_await m_ltv_client.send_request("sync:");
-  auto success = co_await m_ltv_client.read_response_status();
-  if (!success) {
-    throw std::runtime_error("Failed to initialize sync");
+  auto result = co_await m_ltv_client.read_response_status();
+  if (!result) {
+    throw std::runtime_error("Failed to initialize sync: " + result.error());
   }
 
   // Start SEND
@@ -73,8 +74,8 @@ asio::awaitable<void> AdbXx::push(const std::filesystem::path &source_path,
       "DONE", static_cast<uint32_t>(mtime_epoch), std::array<std::byte, 0>{});
 
   // Check status
-  success = co_await m_ltv_client.read_response_status();
-  if (!success) {
+  result = co_await m_ltv_client.read_response_status();
+  if (!result) {
     throw std::runtime_error("Failed to initialize sync");
   }
 
@@ -122,9 +123,9 @@ boost::asio::awaitable<void> AdbXx::select_host_transport() {
   co_await m_ltv_client.send_request(
       std::format("host:transport:{}", m_selected_device->m_name));
 
-  const auto success = co_await m_ltv_client.read_response_status();
-  if (!success) {
-    throw std::runtime_error("Failed selecting device");
+  const auto result = co_await m_ltv_client.read_response_status();
+  if (!result) {
+    throw std::runtime_error("Failed selecting device: " + result.error());
   }
 }
 } // namespace AdbXx

@@ -10,6 +10,7 @@
 #include <boost/asio/write.hpp>
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -37,10 +38,6 @@ public:
                                         boost::asio::buffer(header.value()));
     }
 
-    if (data.size() == 0) {
-      co_return;
-    }
-
     // Write length
     // This field might be used as mtime in DONE packets
     if (length) {
@@ -49,15 +46,18 @@ public:
     }
 
     // Write data
-    co_await boost::asio::async_write(m_socket.value(),
-                                      boost::asio::buffer(data));
+    if (data.size() != 0) {
+      co_await boost::asio::async_write(m_socket.value(),
+                                        boost::asio::buffer(data));
+    }
   }
 
   boost::asio::awaitable<void>
   send_sync_packet(const std::optional<std::string> header,
                    boost::asio::stream_file &stream);
 
-  boost::asio::awaitable<bool> read_response_status();
+  boost::asio::awaitable<std::expected<void, std::string>>
+  read_response_status();
 
   boost::asio::awaitable<std::string> read_response_content();
 

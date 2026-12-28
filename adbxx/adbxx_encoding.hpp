@@ -21,6 +21,8 @@ template <std::integral T> std::array<std::byte, sizeof(T)> le_encode(T val) {
   return result;
 }
 
+uint32_t le_decode(std::array<char, 4> data);
+
 template <unsigned int n, std::integral T> std::string hex_encode(T val) {
   return std::format("{:0>{}x}", val, n);
 }

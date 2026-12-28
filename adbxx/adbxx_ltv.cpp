@@ -1,6 +1,8 @@
 #include <adbxx/adbxx_encoding.hpp>
 #include <adbxx/adbxx_ltv.hpp>
 
+#include <cstdint>
+#include <expected>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -45,8 +47,9 @@ LtvClient::send_sync_packet(const std::optional<std::string> header,
         "This library does not support pushing files larger than 4GB.");
   }
 
-  co_await asio::async_write(m_socket.value(),
-                             asio::buffer(le_encode(file_size)));
+  co_await asio::async_write(
+      m_socket.value(),
+      asio::buffer(le_encode(static_cast<uint32_t>(file_size))));
 
   constexpr unsigned int buffer_size = 65536;
   std::array<std::byte, buffer_size> buffer;
@@ -69,21 +72,35 @@ LtvClient::send_sync_packet(const std::optional<std::string> header,
   }
 }
 
-boost::asio::awaitable<bool> LtvClient::read_response_status() {
+boost::asio::awaitable<std::expected<void, std::string>>
+LtvClient::read_response_status() {
   if (!m_socket.has_value()) {
     throw std::runtime_error("Connection is not initialized");
   }
 
-  std::array<char, 4> response_status;
+  std::array<char, 4> response;
 
-  auto [ec, bytes_read] =
-      co_await asio::async_read(m_socket.value(), asio::buffer(response_status),
-                                asio::as_tuple(asio::use_awaitable));
-
+  auto [ec, bytes_read] = co_await asio::async_read(
+      m_socket.value(), asio::buffer(response), asio::as_tuple);
   if (ec || bytes_read != 4) {
     throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
   }
-  co_return std::string_view(response_status.data(), 4) == "OKAY";
+
+  if (std::string_view(response.data(), 4) == "OKAY") {
+    co_return std::expected<void, std::string>{};
+  }
+
+  // FAIL is followed an error message
+  std::tie(ec, bytes_read) = co_await asio::async_read(
+      m_socket.value(), asio::buffer(response), asio::as_tuple);
+  if (ec || bytes_read != 4) {
+    throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
+  }
+  const auto msg_length = le_decode(response);
+  std::string msg(msg_length, ' ');
+  std::tie(ec, bytes_read) = co_await asio::async_read(
+      m_socket.value(), asio::buffer(msg), asio::as_tuple);
+  co_return std::unexpected(msg);
 }
 
 boost::asio::awaitable<std::string> LtvClient::read_response_content() {
