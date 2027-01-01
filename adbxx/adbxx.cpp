@@ -74,7 +74,7 @@ asio::awaitable<void> AdbXx::push(const std::filesystem::path &source_path,
       "DONE", static_cast<uint32_t>(mtime_epoch), std::array<std::byte, 0>{});
 
   // Check status
-  result = co_await m_ltv_client.read_response_status();
+  result = co_await m_ltv_client.read_sync_response_status();
   if (!result) {
     throw std::runtime_error("Failed to initialize sync");
   }

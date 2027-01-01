@@ -59,6 +59,9 @@ public:
   boost::asio::awaitable<std::expected<void, std::string>>
   read_response_status();
 
+  boost::asio::awaitable<std::expected<void, std::string>>
+  read_sync_response_status();
+
   boost::asio::awaitable<std::string> read_response_content();
 
 private:

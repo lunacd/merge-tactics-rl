@@ -74,9 +74,7 @@ LtvClient::send_sync_packet(const std::optional<std::string> header,
 
 boost::asio::awaitable<std::expected<void, std::string>>
 LtvClient::read_response_status() {
-  if (!m_socket.has_value()) {
-    throw std::runtime_error("Connection is not initialized");
-  }
+  ensure_init();
 
   std::array<char, 4> response;
 
@@ -96,11 +94,50 @@ LtvClient::read_response_status() {
   if (ec || bytes_read != 4) {
     throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
   }
-  const auto msg_length = le_decode(response);
+  const auto msg_length = hex_decode(response);
   std::string msg(msg_length, ' ');
   std::tie(ec, bytes_read) = co_await asio::async_read(
       m_socket.value(), asio::buffer(msg), asio::as_tuple);
+  if (ec || bytes_read != msg_length) {
+    throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
+  }
+
   co_return std::unexpected(msg);
+}
+
+asio::awaitable<std::expected<void, std::string>>
+LtvClient::read_sync_response_status() {
+  ensure_init();
+
+  std::string status(4, ' ');
+  auto [ec, bytes_read] = co_await asio::async_read(
+      m_socket.value(), asio::buffer(status), asio::as_tuple);
+  if (ec || bytes_read != 4) {
+    throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
+  }
+
+  std::array<std::byte, 4> length_buffer;
+  std::tie(ec, bytes_read) = co_await asio::async_read(
+      m_socket.value(), asio::buffer(length_buffer), asio::as_tuple);
+  if (ec || bytes_read != 4) {
+    throw boost::system::system_error(ec ? ec : asio::error::operation_aborted);
+  }
+  const auto length = le_decode<uint32_t>(length_buffer);
+
+  std::string msg(length, ' ');
+  if (length > 0) {
+    std::tie(ec, bytes_read) = co_await asio::async_read(
+        m_socket.value(), asio::buffer(msg), asio::as_tuple);
+    if (ec || bytes_read != length) {
+      throw boost::system::system_error(ec ? ec
+                                           : asio::error::operation_aborted);
+    }
+  }
+
+  if (status != "OKAY") {
+    co_return std::unexpected(msg);
+  }
+  co_return std::expected<void, std::string>{};
 }
 
 boost::asio::awaitable<std::string> LtvClient::read_response_content() {
