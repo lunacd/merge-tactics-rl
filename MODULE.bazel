@@ -11,3 +11,4 @@ git_override(
 
 bazel_dep(name = "boost.asio", version = "1.93.0")
 bazel_dep(name = "boost.system", version = "1.93.0")
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2", dev_dependency = True)

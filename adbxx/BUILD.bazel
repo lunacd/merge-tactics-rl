@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
     name = "adbxx",
@@ -29,4 +29,13 @@ cc_library(
     srcs = ["adbxx_encoding.cpp"],
     hdrs = ["adbxx_encoding.hpp"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "adbxx_encoding_test",
+    srcs = ["adbxx_encoding_test.cpp"],
+    deps = [
+        ":adbxx_encoding",
+        "@googletest//:gtest_main",
+    ],
 )

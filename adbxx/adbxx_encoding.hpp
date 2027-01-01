@@ -24,7 +24,7 @@ template <std::integral T> std::array<std::byte, sizeof(T)> le_encode(T val) {
 
 template <std::unsigned_integral T>
 T le_decode(const std::array<std::byte, sizeof(T)> &bytes) {
-  T result;
+  T result = 0;
   for (size_t i = 0; i < sizeof(T); ++i) {
     result += static_cast<T>(bytes[i]) << (i * 8);
   }
